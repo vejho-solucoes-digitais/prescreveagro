@@ -301,7 +301,7 @@ tbody tr:hover{background:#F7F6EC;}
 
   <div class="main">
     <div id="pageContent"><div class="loading">Carregando cadastros…</div></div>
-    <footer class="version-footer">Prescreve Agro · PA1.7.0</footer>
+    <footer class="version-footer">Prescreve Agro · PA1.7.1</footer>
   </div>
 </div>
 
@@ -438,6 +438,10 @@ async function persist(key){
   }catch(e){
     const messages = {
       conflict:"Outro usuário alterou estes dados. Atualize a página e tente novamente.",
+      trt_limit:"TRT sem saldo ou já baixada. Nenhum receituário adicional foi salvo.",
+      trt_invalid:"Cadastre a TRT para o responsável técnico antes de emitir.",
+      protected_record:"Este documento ou vínculo está protegido. Nenhum registro foi alterado.",
+      forbidden:"Ação restrita ao administrador ou último administrador protegido.",
       payload_too_large:"O conjunto de dados ultrapassou o limite seguro de envio.",
       receituario_too_large:"Este receituário isolado ultrapassou o limite seguro de armazenamento.",
       receituario_without_id:"O receituário está sem identificação. Atualize a página e tente novamente.",
@@ -457,10 +461,21 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLI
 });
 
 function supabaseError_(error, fallback="server_error"){
-  const code = error?.code === "PGRST116" ? "conflict" : fallback;
+  const msg=String(error?.message||"");
+  const code = error?.code === "PGRST116" ? "conflict" :
+    /limite de .*receituários|TRT já baixada|TRT está baixada/i.test(msg) ? "trt_limit" :
+    /Cadastre a TRT|TRT vinculada/i.test(msg) ? "trt_invalid" :
+    /Histórico anterior|Exclusão bloqueada|Número, TRT e responsável/i.test(msg) ? "protected_record" :
+    /Somente administrador|último administrador/i.test(msg) ? "forbidden" : fallback;
   return Object.assign(new Error(error?.message||code),{code,details:error});
 }
 async function apiGet_(key){
+  if(key==="usuarios"){
+    if(currentUser?.papel!=="Administrador") throw Object.assign(new Error("Acesso restrito"),{code:"forbidden"});
+    const {data,error}=await supabaseClient.from("profiles").select("id,name,email,username,role,active,technical_responsible_id,technical_responsibles(legacy_id)");
+    if(error) throw supabaseError_(error);
+    return {value:JSON.stringify(data.map(p=>({id:p.id,nome:p.name,usuario:p.email||p.username,papel:p.role,ativo:p.active?"Ativo":"Inativo",responsavelId:p.technical_responsibles?.legacy_id||""}))),version:0};
+  }
   const {data,error} = await supabaseClient.from("migration_staging")
     .select("payload,version").eq("dataset",key).single();
   if(error) throw supabaseError_(error);
@@ -746,8 +761,6 @@ const FORMS = {
     title:"Usuário",
     fields:[
       {k:"nome",label:"Nome completo",type:"text",req:true,span2:true},
-      {k:"usuario",label:"Usuário (login)",type:"text",req:true},
-      {k:"senha",label:"Senha (deixe em branco para manter a atual, se estiver editando)",type:"password",req:true},
       {k:"papel",label:"Papel",type:"selectstatic",options:["Administrador","Técnico"],req:true},
       {k:"responsavelId",label:"Vincular a responsável técnico",type:"select",source:"responsaveis"},
       {k:"ativo",label:"Status",type:"selectstatic",options:["Ativo","Inativo"],req:true},
@@ -772,7 +785,7 @@ const pageDescriptions = {
   responsaveis:"Profissionais responsáveis técnicos e seus registros CFTA/CREA.",
   receituarios:"Receituário agronômico formal: vincula cliente → fazenda → talhões, produtos recomendados com dose e o responsável técnico emitente.",
   trts:"Acompanhamento das TRT utilizadas nos receituários. Ao completar 50 emissões, a TRT fica disponível para baixa administrativa e não pode mais ser usada.",
-  usuarios:"Contas de acesso à plataforma. Papel Administrador libera o Painel Administrativo e a gestão de usuários.",
+  usuarios:"Acesse pelo e-mail e senha próprios. Novos usuários solicitam cadastro na tela de entrada; o administrador libera o perfil aqui. Nenhuma senha é exibida.",
 };
 
 /* ===================== PAGE RENDER ===================== */
@@ -802,7 +815,7 @@ function renderPage(){
                 <td>
                   <div class="rowactions">
                     <button class="btn btn-ghost btn-sm" onclick="openForm('${activeModule}','${r.id}')">Editar</button>
-                    <button class="btn btn-danger btn-sm" onclick="deleteRecord('${activeModule}','${r.id}')">Excluir</button>
+                    ${activeModule==="usuarios"?"":`<button class="btn btn-danger btn-sm" onclick="deleteRecord('${activeModule}','${r.id}')">Excluir</button>`}
                   </div>
                 </td>
               </tr>
@@ -819,7 +832,7 @@ function renderPage(){
         <h1>${mod.icon} ${mod.label}</h1>
         <p>${pageDescriptions[activeModule]}</p>
       </div>
-      <button class="btn btn-primary" onclick="openForm('${activeModule}')">+ Novo ${def.title}</button>
+      ${activeModule==="usuarios"?"":`<button class="btn btn-primary" onclick="openForm('${activeModule}')">+ Novo ${def.title}</button>`}
     </div>
     ${tableHtml}
   `;
@@ -827,6 +840,7 @@ function renderPage(){
 
 /* ===================== GENERIC MODAL / FORM ===================== */
 function openForm(moduleKey, id){
+  if(moduleKey==="usuarios" && (!id||currentUser?.papel!=="Administrador")){showToast("O usuário deve criar seu acesso na tela de entrada.");return;}
   editingId = id || null;
   const def = FORMS[moduleKey];
   const record = editingId ? DB[moduleKey].find(r=>r.id===editingId) : {};
@@ -914,16 +928,19 @@ async function saveRecord(moduleKey){
   }
 
   if(moduleKey==="usuarios"){
-    const loginNormalizado = (record.usuario||"").trim().toLowerCase();
-    const duplicado = DB.usuarios.some(u => u.id!==record.id && (u.usuario||"").trim().toLowerCase()===loginNormalizado);
-    if(duplicado){
-      showToast(`Já existe um usuário com o login "${record.usuario}". Escolha outro nome de acesso.`);
-      return;
+    if(currentUser?.papel!=="Administrador"||!editingId){showToast("Cadastro e senha são definidos pelo próprio usuário.");return;}
+    if(editingId===currentUser.id && (record.papel!=="Administrador"||record.ativo!=="Ativo")){showToast("Não altere sua própria permissão administrativa.");return;}
+    let technicalId=null;
+    if(record.responsavelId){
+      const {data,error}=await supabaseClient.from("technical_responsibles").select("id").eq("legacy_id",record.responsavelId).single();
+      if(error||!data){showToast("Responsável técnico não localizado.");return;}
+      technicalId=data.id;
     }
-    if(record.senha){
-      record.senhaHash = await hashPassword(record.senha);
-      delete record.senha;
-    }
+    const {data,error}=await supabaseClient.from("profiles").update({name:record.nome,role:record.papel,active:record.ativo==="Ativo",technical_responsible_id:technicalId}).eq("id",editingId).select("id").maybeSingle();
+    if(error||!data){showToast("Perfil não atualizado. Confira as permissões.");return;}
+    const res=await apiGet_("usuarios");
+    DB.usuarios=JSON.parse(res.value);
+    closeForm();renderNav();renderPage();showToast("Perfil atualizado com sucesso.");return;
   }
 
   const previousRecords = DB[moduleKey];
@@ -971,33 +988,10 @@ function findDependents(moduleKey, id){
   }
   return null;
 }
-async function deleteRecord(moduleKey, id){
-  const dep = findDependents(moduleKey, id);
-  if(dep){
-    showToast(`Não é possível excluir: existem ${dep.count} ${dep.label}.`);
-    return;
-  }
-  if(moduleKey==="usuarios"){
-    const target = DB.usuarios.find(u=>u.id===id);
-    const activeAdmins = DB.usuarios.filter(u=>u.papel==="Administrador" && u.ativo!=="Inativo");
-    if(target && target.papel==="Administrador" && activeAdmins.length<=1){
-      showToast("Não é possível excluir o último administrador ativo.");
-      return;
-    }
-  }
-  if(!confirm("Excluir este registro? Essa ação não pode ser desfeita.")) return;
-  const previousRecords = DB[moduleKey];
-  DB[moduleKey] = previousRecords.filter(r=>r.id!==id);
-  try{
-    await persist(moduleKey);
-  }catch(_){
-    DB[moduleKey] = previousRecords;
-    return;
-  }
-  renderNav();
-  renderPage();
-  showToast("Registro excluído.");
+async function deleteRecord(moduleKey,id){
+  showToast("Exclusão suspensa durante a homologação para preservar vínculos e histórico.");
 }
+
 
 /* ===================== CONTROLE DE TRT ===================== */
 const ART_TRT_LIMITE = 50;
@@ -1076,7 +1070,7 @@ function renderTrtControlPage(){
           <td>${row.ultimaEmissao?fmtDate(row.ultimaEmissao):'—'}</td>
           <td>${trtStatusHtml(row)}</td>
           <td><div class="rowactions">
-            <button class="btn btn-ghost btn-sm" onclick="openTrtEdit('${encodeURIComponent(row.key)}')">Editar</button>
+            <button class="btn btn-ghost btn-sm" disabled title="Correção de TRT emitida exige revisão rastreável">Editar</button>
             <button class="btn btn-ghost btn-sm" onclick="openTrtDetails('${encodeURIComponent(row.key)}')">Ver receituários</button>
             ${row.elegivelBaixa ? `<button class="btn btn-danger btn-sm" onclick="baixarTrt('${encodeURIComponent(row.key)}')">Baixar</button>` : ''}
           </div></td>
@@ -1133,6 +1127,7 @@ function openNewTrtForm(){
   setTimeout(()=>document.getElementById('trt_new_numero')?.focus(),50);
 }
 async function saveNewTrt(){
+  if(currentUser?.papel!=="Administrador"){showToast("Somente administrador pode cadastrar TRT.");return;}
   const numeroInput = document.getElementById('trt_new_numero');
   const responsavelInput = document.getElementById('trt_new_responsavel');
   const numero = String(numeroInput?.value||"").trim();
@@ -1168,42 +1163,11 @@ function openTrtEdit(encodedKey){
   setTimeout(()=>document.getElementById('trt_edit_numero')?.focus(),50);
 }
 async function saveTrtEdit(encodedKey){
-  const oldKey = decodeURIComponent(encodedKey);
-  const input = document.getElementById('trt_edit_numero');
-  const novoNumero = String(input?.value||"").trim();
-  if(!novoNumero){ showToast("Informe o número da TRT."); input?.focus(); return; }
-  const newKey = normalizeArtTrt(novoNumero);
-  const current = getTrtControlRows().find(item=>item.key===oldKey);
-  if(!current){ showToast("TRT não encontrada. Atualize a página."); return; }
-  if(newKey!==oldKey){
-    const target = getTrtControlRows().find(item=>item.key===newKey);
-    if(target){
-      showToast("Já existe outra TRT com esse número.");
-      return;
-    }
-  }
-  const previousReceituarios = DB.receituarios;
-  const previousResponsaveis = DB.responsaveis;
-  const hasReceituarios = previousReceituarios.some(r=>normalizeArtTrt(r.artTrt)===oldKey);
-  const hasCadastro = previousResponsaveis.some(resp=>(resp.trts||[]).some(reg=>normalizeArtTrt(reg.numero)===oldKey));
-  DB.receituarios = previousReceituarios.map(r=>normalizeArtTrt(r.artTrt)===oldKey ? {...r,artTrt:novoNumero} : r);
-  DB.responsaveis = previousResponsaveis.map(resp=>({...resp,trts:(resp.trts||[]).map(reg=>normalizeArtTrt(reg.numero)===oldKey ? {...reg,numero:novoNumero} : reg)}));
-  let receituariosSaved = false;
-  try{
-    if(hasReceituarios){ await persist("receituarios"); receituariosSaved = true; }
-    if(hasCadastro) await persist("responsaveis");
-  }catch(_){
-    if(receituariosSaved){
-      DB.receituarios = previousReceituarios;
-      try{ await persist("receituarios"); }catch(__){}
-    }
-    DB.receituarios = previousReceituarios;
-    DB.responsaveis = previousResponsaveis;
-    return;
-  }
-  closeForm(); renderPage(); showToast("TRT atualizada com sucesso.");
+  showToast("Correção de TRT exige revisão rastreável; número anterior preservado.");
 }
+
 async function baixarTrt(encodedKey){
+  if(currentUser?.papel!=="Administrador"){showToast("Somente administrador pode baixar TRT.");return;}
   const key = decodeURIComponent(encodedKey);
   const row = getTrtControlRows().find(item=>item.key===key);
   if(!row) return;
@@ -1663,7 +1627,7 @@ function updateArtTrtStatus(){
   el.textContent = `${proximo} de ${ART_TRT_LIMITE} receituários com este ART/TRT`;
   if(proximo > ART_TRT_LIMITE){
     el.style.color = "var(--rust)";
-    el.textContent += " — TRT BAIXADA, informe uma nova TRT";
+    el.textContent += " — LIMITE ATINGIDO, informe uma nova TRT";
   } else if(proximo === ART_TRT_LIMITE){
     el.style.color = "var(--rust)";
     el.textContent += " — esta emissão atingirá o limite e habilitará a baixa da TRT";
@@ -1816,9 +1780,19 @@ async function saveReceituario(){
     return;
   }
 
+  const trtRow=getTrtControlRows().find(row=>row.key===normalizeArtTrt(recForm.artTrt));
+  if(!trtRow || !trtRow.cadastrada || !trtRow.responsavelIds.has(recForm.responsavelId)){
+    showToast("Cadastre uma TRT vinculada ao responsável técnico antes de emitir.");return;
+  }
+  if(trtRow.baixada && !editingId){showToast("TRT já baixada. Informe outra TRT.");return;}
+  const oldRec=editingId?DB.receituarios.find(r=>r.id===editingId):null;
+  if(oldRec && (normalizeArtTrt(oldRec.artTrt)!==trtRow.key || recForm.responsavelId!==oldRec.responsavelId)){
+    showToast("TRT e responsável do documento emitido são preservados.");return;
+  }
+  recForm.artTrt=oldRec?oldRec.artTrt:trtRow.label;
   const usadosArtTrt = countReceituariosByArtTrt(recForm.artTrt, editingId);
   if(usadosArtTrt + 1 > ART_TRT_LIMITE){
-    showToast(`Esta TRT já atingiu ${ART_TRT_LIMITE} receituários e está baixada. Informe uma nova TRT.`);
+    showToast(`Esta TRT já atingiu ${ART_TRT_LIMITE} receituários. Informe uma nova TRT.`);
     const input = document.getElementById('rec_artTrt');
     if(input){ input.focus(); input.select(); }
     return;
