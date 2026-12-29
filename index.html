@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prescreve Agro</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="data:application/json,%7B%7D">
 <meta name="theme-color" content="#111111">
 <link rel="icon" type="image/svg+xml" href="brand-symbol.svg">
 <link rel="apple-touch-icon" href="brand-symbol.svg">
@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Prescreve Agro">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+
 <style>
 :root{
   --paper:#F4F6F5; --paper-2:#E9ECEB; --ink:#111111; --ink-soft:#6B7280;
@@ -258,12 +258,12 @@ tbody tr:hover{background:#F7F6EC;}
 }
 </style>
 </head>
-<body>
+<body><div style="background:#FFE7A5;color:#3b2f00;text-align:center;padding:6px;font-weight:bold">HOMOLOGAÇÃO LOCAL — DADOS E API FICTÍCIOS</div>
 
 <div class="login-wrap" id="loginScreen">
   <div class="login-card">
     <div class="brandrow" style="margin-bottom:2px;">
-      <span class="logomark"><img src="brand-symbol.svg" alt=""></span>
+      <span class="logomark"><img src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%232e6440%27/%3E%3C/svg%3E" alt=""></span>
       <div class="brand-name">Prescreve<span class="agro">Agro</span></div>
     </div>
     <div class="brand-slogan">Geração e gestão digital de prescrições e documentos técnicos.</div>
@@ -281,7 +281,7 @@ tbody tr:hover{background:#F7F6EC;}
   <div class="sidebar">
     <div class="brand">
       <div class="brandrow">
-        <span class="logomark"><img src="brand-symbol.svg" alt=""></span>
+        <span class="logomark"><img src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%232e6440%27/%3E%3C/svg%3E" alt=""></span>
         <div class="brand-name">Prescreve<span class="agro">Agro</span></div>
       </div>
       <div class="brand-slogan">Geração e gestão digital de prescrições e documentos técnicos.</div>
@@ -311,7 +311,26 @@ tbody tr:hover{background:#F7F6EC;}
 
 <div class="toast no-print" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>(() => {
+const demo={id:'qa-resp',nome:'Responsável QA',tipoRegistro:'CFTA',numeroRegistro:'QA',trts:[{id:'qa-reg',numero:'QA-TRT-49'}]};
+const farm='qa-farm',plot='qa-plot',client='qa-client',prod='qa-prod',alvo='qa-alvo';
+const payload={clientes:[{id:client,nome:'Cliente QA'}],fazendas:[{id:farm,nome:'Fazenda QA',clienteId:client,responsavelId:demo.id,areaTotalHa:5}],talhoes:[{id:plot,fazendaId:farm,codigo:'T1',hectares:5,cultura:'Cana'}],produtos:[{id:prod,nome:'Produto QA',classe:'Biológico',unidade:'L',precoUnitario:1}],pragasDoencas:[{id:alvo,nome:'Alvo QA',tipo:'Praga',nomeCientifico:'QA',cicloVida:'QA',cultura:'Cana'}],responsaveis:[demo],diretrizes:{},receituarios:Array.from({length:49},(_,i)=>({id:'qa-r'+i,numero:'REC-'+String(i+1).padStart(4,'0'),clienteId:client,responsavelId:demo.id,artTrt:'QA-TRT-49',dataEmissao:'2026-12-24',fazendaIds:[farm],talhaoIds:[plot],porFazenda:{[farm]:{pragaAlvo:'',pragaDoencaIds:[alvo],produtos:[{produtoId:prod,dose:'1 L/ha',obs:''}],herbicidas:[]}},historico:[{acao:'Criado',usuario:'QA',papel:'Administrador',timestamp:'2026-12-24T12:00:00Z'}]}))};
+const state={}; for(const [k,v] of Object.entries(payload))state[k]={payload:v,version:1};window.__qaState=state;window.__qaWrites=[];
+const profile={id:'qa-user',name:'Administrador QA',email:'qa@example.invalid',role:'Administrador',active:true,technical_responsible_id:'qa-uuid',technical_responsibles:{legacy_id:'qa-resp'}};
+function builder(table){let filters={},change=null;let response=()=>{
+ if(table==='profiles')return {data:filters.id?profile:[profile],error:null};
+ if(table==='technical_responsibles')return {data:{id:'qa-uuid'},error:null};
+ if(table!=='migration_staging'||!state[filters.dataset])return {data:null,error:{message:'not found'}};
+ let row=state[filters.dataset];
+ if(change){
+  if(row.version!==filters.version)return {data:null,error:null};
+  row={payload:JSON.parse(JSON.stringify(change.payload)),version:change.version};
+  state[filters.dataset]=row;window.__qaWrites.push({dataset:filters.dataset,count:Array.isArray(change.payload)?change.payload.length:1});
+ }
+ return {data:row,error:null};
+};let b={select(){return b},eq(k,v){filters[k]=v;return b},update(v){change=v;return b},single(){return Promise.resolve(response())},maybeSingle(){return Promise.resolve(response())},then(resolve,reject){return Promise.resolve(response()).then(resolve,reject)}};return b}
+window.supabase={createClient(){return {from:builder,auth:{getSession:async()=>({data:{session:{access_token:'qa-fake',user:{id:profile.id}}}}),signOut:async()=>({}),signInWithPassword:async()=>({data:{session:{access_token:'qa-fake',user:{id:profile.id}}}})}}}};
+})();</script>
 <script>
 /* ===================== STATE & STORAGE ===================== */
 const MODULE_GROUPS = [
@@ -454,8 +473,8 @@ async function persist(key){
 }
 
 /* ===================== DATA API (Supabase PostgreSQL + Auth) ===================== */
-const SUPABASE_URL = "https://khpffvbdjgjbpatkjurg.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_jjKstdTYQeWUzqcr46b8jA_AGj84Ubm";
+const SUPABASE_URL = "https://qa.invalid";
+const SUPABASE_PUBLISHABLE_KEY = "qa-only";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
 });
@@ -2050,7 +2069,7 @@ function openPrintView(id){
     <div id="printArea" class="doc">
       <div class="doc-head">
         <div class="brandrow">
-          <span class="logomark"><img src="brand-symbol.svg" alt=""></span>
+          <span class="logomark"><img src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%232e6440%27/%3E%3C/svg%3E" alt=""></span>
           <div>
             <div class="m">Prescreve Agro</div>
             <div class="t">Consultoria Dronefy-MAPCANA</div>
@@ -2116,10 +2135,47 @@ function openPrintView(id){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", ()=>{
-    navigator.serviceWorker.register("sw.js").catch(()=>{});
+    /* QA isolated */
   });
 }
 </script>
-<script src="consulta-tecnica.js"></script>
+
+
+<script>
+(() => {
+ const panel=document.createElement('section');
+ panel.style.cssText='position:fixed;right:12px;bottom:12px;width:min(420px,94vw);max-height:45vh;overflow:auto;background:#fff;border:2px solid #af7f15;padding:12px;z-index:99999;color:#202020;box-shadow:0 2px 12px #3334';
+ panel.innerHTML='<b>QA PA1.7.1 — API simulada</b><p>Sem conexão real, com 49 receituários fictícios.</p><button id="qaRun" style="padding:8px">Executar sequência de testes</button><pre id="qaResults" style="white-space:pre-wrap"></pre>';
+ document.body.append(panel);
+ const out=panel.querySelector('#qaResults'),btn=panel.querySelector('#qaRun');
+ const wait=async(fn)=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Tempo excedido')};
+ const check=(desc,cond)=>{if(!cond)throw Error(desc);out.textContent+='✓ '+desc+'\n'};
+ const set=(selector,value,event='change')=>{let e=document.querySelector(selector);if(!e)throw Error(selector+' ausente');e.value=value;e.dispatchEvent(new Event(event,{bubbles:true}));};
+ const tick=(selector)=>{let e=document.querySelector(selector);if(!e)throw Error(selector+' ausente');if(!e.checked)e.click()};
+ const click=(selector)=>{let e=document.querySelector(selector);if(!e)throw Error(selector+' ausente');e.click()};
+ function fillRecipe(){
+  click('button[onclick="openReceituarioForm()"]');set('#rec_clienteId','qa-client');
+  tick('#rec_fazendasList input[value="qa-farm"]');set('#rec_responsavelId','qa-resp');set('#rec_artTrt','QA-TRT-49','input');
+  tick('#rec_talhoesList input[value="qa-plot"]');tick("#rec_fazendasBlocos input[onchange*='qa-alvo']");
+  set('#rec_produtosList_qa-farm select','qa-prod');set('#rec_produtosList_qa-farm input','1 L/ha','input');
+ }
+ btn.onclick=async()=>{btn.disabled=true;out.textContent='';try{
+  await wait(()=>getComputedStyle(document.querySelector('#appRoot')).display!=='none');
+  check('Perfil de administrador fictício carregado',document.querySelector('#userboxRole').textContent==='Administrador');
+  setModule('trts');check('49 emissões iniciais',document.querySelector('#pageContent').textContent.includes('49'));
+  click('button[onclick="openNewTrtForm()"]');set('#trt_new_numero','QA-TRT-NOVA','input');set('#trt_new_responsavel','qa-resp');
+  click('button[onclick="saveNewTrt()"]');await wait(()=>window.__qaState.responsaveis.payload[0].trts.length===2);
+  check('Nova TRT cadastrada',window.__qaState.responsaveis.payload[0].trts.some(r=>r.numero==='QA-TRT-NOVA'));
+  setModule('receituarios');fillRecipe();check('Sinalização da 50ª emissão',document.querySelector('#rec_artTrtStatus').textContent.includes('50 de 50'));
+  click('button[onclick="saveReceituario()"]');await wait(()=>window.__qaState.receituarios.payload.length===50&&!document.querySelector('#overlay').classList.contains('open'));
+  check('50ª emissão aceita',window.__qaState.receituarios.payload.length===50);
+  fillRecipe();click('button[onclick="saveReceituario()"]');await new Promise(r=>setTimeout(r,50));
+  check('51ª emissão bloqueada',window.__qaState.receituarios.payload.length===50 && document.querySelector('#toastMsg').textContent.includes('50 receituários'));
+  closeForm();setModule('trts');window.confirm=()=>true;click('button[onclick^="baixarTrt("]');await wait(()=>window.__qaState.receituarios.payload.every(r=>r.trtBaixadaEm));
+  check('Baixa administrativa registrada',window.__qaState.receituarios.payload.every(r=>r.trtBaixadaEm));
+  out.textContent+='\nTodos os testes de interface simulada passaram. Não comprova conexão real com Supabase/Vercel.';
+ }catch(e){out.textContent+='\n✗ '+e.message+'\nRecarregue a página para repetir.'}};
+})();
+</script>
 </body>
 </html>
